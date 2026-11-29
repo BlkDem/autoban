@@ -200,14 +200,11 @@ private fun ConditionCard(c: Condition, onChange: (Condition) -> Unit, onRemove:
                     NumberField("За минут", c.minutes, Modifier.weight(1f)) { onChange(c.copy(minutes = it.coerceAtLeast(1))) }
                 }
                 is Condition.Marking -> {
-                    MaskField(
-                        c.merged().mask, { onChange(Condition.Marking(mask = it)) },
-                        hint = "Например: *ростелеком*  ·  *умный город*  ·  *:*реклам* — любая с категорией «реклама»  ·  пусто — любая маркировка",
-                        test = { mask, sample ->
-                            com.blkdem.autoban.rules.CallLabel.parse(sample) != null && (mask.isBlank() || Mask(mask).matches(sample))
-                        },
-                        sampleLabel = "Проверить на подписи",
-                        valid = { it.isBlank() || Mask(it).isValid },
+                    val mask = c.merged().mask
+                    OutlinedTextField(
+                        mask, { onChange(Condition.Marking(mask = it)) }, label = { Text("Подпись (маска)") },
+                        singleLine = true, isError = mask.isNotBlank() && !Mask(mask).isValid, modifier = Modifier.fillMaxWidth(),
+                        supportingText = { Text("Например: *ростелеком*  ·  *умный город*  ·  пусто — любая маркировка") },
                     )
                     Text(
                         "Подпись оператора вида «Ростелеком: связь» или «PAO MTS: svyaz». Маски понимают и латиницу. " +
