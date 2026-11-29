@@ -27,6 +27,10 @@ class TelegramSettings(private val settings: Settings) {
         val callerId: Boolean = false,
         /** Пересылать входящие SMS. */
         val forwardSms: Boolean = false,
+        /** Переводить пересылаемые SMS на русский (TLM API). */
+        val translateSms: Boolean = true,
+        /** Ключ TLM API; пусто — анонимный доступ с лимитом по IP. */
+        val translateKey: String? = null,
     ) {
         val configured get() = !token.isNullOrBlank() && chatId.isNotBlank()
 
@@ -60,6 +64,8 @@ class TelegramSettings(private val settings: Settings) {
         commands = p.getBoolean("tg_commands", true),
         callerId = p.getBoolean("tg_callerid", false),
         forwardSms = com.blkdem.autoban.Features.smsForwarding && p.getBoolean("tg_sms", false),
+        translateSms = p.getBoolean("tr_sms", true),
+        translateKey = p.getString("tr_key", null)?.let(SecretStore::decrypt),
     )
 
     /** offset для getUpdates — следующий необработанный update_id. */
@@ -69,8 +75,14 @@ class TelegramSettings(private val settings: Settings) {
 
     fun hasToken() = p.contains("tg_token")
 
-    fun save(s: Snapshot, newToken: String?) {
+    fun hasTranslateKey() = p.contains("tr_key")
+
+    fun save(s: Snapshot, newToken: String?, newTranslateKey: String? = null) {
         p.edit().apply {
+            putBoolean("tr_sms", s.translateSms)
+            if (newTranslateKey != null) {
+                if (newTranslateKey.isBlank()) remove("tr_key") else putString("tr_key", SecretStore.encrypt(newTranslateKey.trim()))
+            }
             putBoolean("tg_enabled", s.enabled)
             if (newToken != null) {
                 if (newToken.isBlank()) remove("tg_token") else putString("tg_token", SecretStore.encrypt(newToken.trim()))

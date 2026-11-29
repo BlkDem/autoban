@@ -37,22 +37,22 @@ class SmsReceiver : BroadcastReceiver() {
         val parts = runCatching { Telephony.Sms.Intents.getMessagesFromIntent(intent) }.getOrNull()?.filterNotNull().orEmpty()
         if (parts.isEmpty()) return
         val subId = intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, intent.getIntExtra("subscription", -1))
-        val (slot, label) = sim(context, subId)
+        val (slot, label, country) = sim(context, subId)
         // Длинная SMS приходит частями; в одном событии могут быть сообщения от разных отправителей.
         for ((from, msgs) in parts.groupBy { it.displayOriginatingAddress ?: it.originatingAddress }) {
             val text = msgs.joinToString("") { it.displayMessageBody ?: it.messageBody ?: "" }
             val ts = msgs.minOf { it.timestampMillis }.takeIf { it > 0 } ?: System.currentTimeMillis()
             Log.i(TAG, "sms from ${from?.let(PhoneNumbers::normalize)?.takeLast(4) ?: "?"}: ${text.length} chars -> telegram")
-            SmsWorker.enqueue(context, from, text, ts, slot, label)
+            SmsWorker.enqueue(context, from, text, ts, slot, label, country)
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun sim(context: Context, subId: Int): Pair<Int?, String?> {
-        if (subId < 0) return null to null
+    private fun sim(context: Context, subId: Int): Triple<Int?, String?, String?> {
+        if (subId < 0) return Triple(null, null, null)
         val info = runCatching { context.getSystemService(SubscriptionManager::class.java)?.getActiveSubscriptionInfo(subId) }.getOrNull()
-            ?: return null to null
-        return (info.simSlotIndex + 1) to info.displayName?.toString()
+            ?: return Triple(null, null, null)
+        return Triple(info.simSlotIndex + 1, info.displayName?.toString(), info.countryIso)
     }
 
     companion object { private const val TAG = "Autoban" }
@@ -67,12 +67,19 @@ class SmsWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, p
         val d = inputData
         val from = d.getString(K_FROM)
         val number = PhoneNumbers.normalize(from)?.takeIf { it.startsWith("+") }
+        val body = d.getString(K_TEXT).orEmpty()
+        // Перевод на русский: язык определяет TLM API, страна SIM — подсказка (вьетнамская SIM → vi).
+        val translation = if (s.translateSms && body.isNotBlank()) {
+            val hints = listOfNotNull(com.blkdem.autoban.translate.Translator.languageOfCountry(d.getString(K_COUNTRY)), "ru")
+            com.blkdem.autoban.translate.Translator(apiKey = s.translateKey).translate(body, hints)
+        } else null
         val text = TelegramFormat.sms(
+            translation = translation,
             from = from,
             contact = Contacts.name(applicationContext, number ?: from),
             simSlot = d.getInt(K_SLOT, 0).takeIf { it > 0 },
             simLabel = d.getString(K_LABEL),
-            text = d.getString(K_TEXT).orEmpty(),
+            text = body,
             ts = d.getLong(K_TS, System.currentTimeMillis()),
         )
         val buttons = if (s.commands && number != null) listOf(
@@ -99,11 +106,12 @@ class SmsWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, p
         private const val K_TS = "ts"
         private const val K_SLOT = "slot"
         private const val K_LABEL = "label"
+        private const val K_COUNTRY = "country"
 
-        fun enqueue(context: Context, from: String?, text: String, ts: Long, slot: Int?, label: String?) {
+        fun enqueue(context: Context, from: String?, text: String, ts: Long, slot: Int?, label: String?, country: String? = null) {
             val req = OneTimeWorkRequestBuilder<SmsWorker>()
                 .setInputData(workDataOf(
-                    K_FROM to from, K_TEXT to text.take(MAX_CHARS), K_TS to ts, K_SLOT to (slot ?: 0), K_LABEL to label,
+                    K_FROM to from, K_TEXT to text.take(MAX_CHARS), K_TS to ts, K_SLOT to (slot ?: 0), K_LABEL to label, K_COUNTRY to country,
                 ))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)

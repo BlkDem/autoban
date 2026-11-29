@@ -52,6 +52,8 @@ fun TelegramCard(
     val initial = remember { settings.snapshot() }
     var s by remember { mutableStateOf(initial) }
     var token by remember { mutableStateOf("") }
+    var trKey by remember { mutableStateOf("") }
+    var hasTrKey by remember { mutableStateOf(settings.hasTranslateKey()) }
     var hasToken by remember { mutableStateOf(settings.hasToken()) }
     var portText by remember { mutableStateOf(initial.proxy.port.toString()) }
     var digestText by remember { mutableStateOf(initial.digestMinutes.toString()) }
@@ -139,6 +141,24 @@ fun TelegramCard(
                         if (it) ask(android.Manifest.permission.RECEIVE_SMS, android.Manifest.permission.READ_PHONE_STATE, android.Manifest.permission.READ_CONTACTS)
                     })
                 }
+                if (s.forwardSms) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Переводить SMS на русский", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                "Язык определяется сам. Текст SMS не на русском уходит на api.tlm.umolab.ru, " +
+                                    "перевод приходит под оригиналом.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Switch(s.translateSms, { s = s.copy(translateSms = it) })
+                    }
+                    if (s.translateSms) OutlinedTextField(
+                        trKey, { trKey = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (hasTrKey) "Ключ API перевода (сохранён; ввести новый)" else "Ключ API перевода (необязательно)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                }
             }
             Text("Как отправлять", style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,9 +191,11 @@ fun TelegramCard(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     val snap = current()
-                    settings.save(snap, token.ifBlank { null })
+                    settings.save(snap, token.ifBlank { null }, trKey.ifBlank { null })
                     if (token.isNotBlank()) hasToken = true
+                    if (trKey.isNotBlank()) hasTrKey = true
                     token = ""
+                    trKey = ""
                     s = settings.snapshot()
                     status = "Сохранено"
                     onSaved()
