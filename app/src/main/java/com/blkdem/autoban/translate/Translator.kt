@@ -64,7 +64,8 @@ class Translator(private val baseUrl: String = DEFAULT_URL, private val apiKey: 
     companion object {
         private const val TAG = "Autoban"
         const val DEFAULT_URL = "https://api.tlm.umolab.ru"
-        const val TIMEOUT_MS = 8_000
+        /** Длинная SMS переводится на сервере за 3–4 с; запас — на сеть и очередь. SMS уходит в фоне, ждать не страшно. */
+        const val TIMEOUT_MS = 25_000
 
         private val json = Json { ignoreUnknownKeys = true }
 
