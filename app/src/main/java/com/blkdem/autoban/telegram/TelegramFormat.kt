@@ -145,7 +145,11 @@ object TelegramFormat {
      * Входящая SMS. [from] — номер или буквенное имя отправителя («Sberbank»).
      * Текст обрезается, чтобы сообщение влезло в лимит Telegram (4096 символов).
      */
-    fun sms(from: String?, contact: String?, simSlot: Int?, simLabel: String?, text: String, ts: Long, tz: TimeZone = TimeZone.getDefault()): String = buildString {
+    fun sms(
+        from: String?, contact: String?, simSlot: Int?, simLabel: String?, text: String, ts: Long,
+        tz: TimeZone = TimeZone.getDefault(),
+        translation: com.blkdem.autoban.translate.Translator.Result? = null,
+    ): String = buildString {
         append("✉️ <b>SMS</b> · ").append(sim(simSlot, simLabel)).append('\n')
         val number = PhoneNumbers.normalize(from)?.takeIf { it.startsWith("+") }
         when {
@@ -157,6 +161,12 @@ object TelegramFormat {
         append("\n\n")
         val body = if (text.length > MAX_SMS_CHARS) text.take(MAX_SMS_CHARS - 1) + "…" else text
         append(escape(body)).append("\n\n")
+        translation?.takeIf { it.translated && it.text.isNotBlank() }?.let { t ->
+            val lang = com.blkdem.autoban.translate.Translator.languageName(t.source)
+            val tr = if (t.text.length > MAX_SMS_CHARS) t.text.take(MAX_SMS_CHARS - 1) + "…" else t.text
+            append("🌐 <b>Перевод</b> (").append(lang).append(" → русский):\n")
+            append("<i>").append(escape(tr)).append("</i>\n\n")
+        }
         append(time(ts, tz))
     }
 
@@ -208,5 +218,6 @@ object TelegramFormat {
 
     private const val MAX_DIGEST_LINES = 40
     private const val COMMENT_CHARS = 200
-    private const val MAX_SMS_CHARS = 3500
+    /** Оригинал и перевод вместе должны влезть в лимит Telegram (4096 символов). */
+    private const val MAX_SMS_CHARS = 1900
 }
