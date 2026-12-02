@@ -200,15 +200,11 @@ private fun ConditionCard(c: Condition, onChange: (Condition) -> Unit, onRemove:
                     NumberField("За минут", c.minutes, Modifier.weight(1f)) { onChange(c.copy(minutes = it.coerceAtLeast(1))) }
                 }
                 is Condition.Marking -> {
+                    val mask = c.merged().mask
                     OutlinedTextField(
-                        c.organization, { onChange(c.copy(organization = it.trim())) }, label = { Text("Организация (маска)") },
-                        singleLine = true, isError = !Mask(c.organization).isValid, modifier = Modifier.fillMaxWidth(),
-                        supportingText = { Text("Например: *ростелеком*  ·  *сбер*  ·  пусто — любая") },
-                    )
-                    OutlinedTextField(
-                        c.category, { onChange(c.copy(category = it.trim())) }, label = { Text("Категория (маска)") },
-                        singleLine = true, isError = !Mask(c.category).isValid, modifier = Modifier.fillMaxWidth(),
-                        supportingText = { Text("Например: *реклам*  ·  *связ*  ·  пусто — любая") },
+                        mask, { onChange(Condition.Marking(mask = it)) }, label = { Text("Подпись (маска)") },
+                        singleLine = true, isError = mask.isNotBlank() && !Mask(mask).isValid, modifier = Modifier.fillMaxWidth(),
+                        supportingText = { Text("Например: *ростелеком*  ·  *умный город*  ·  пусто — любая маркировка") },
                     )
                     Text(
                         "Подпись оператора вида «Ростелеком: связь» или «PAO MTS: svyaz». Маски понимают и латиницу. " +
@@ -227,7 +223,7 @@ private fun ConditionCard(c: Condition, onChange: (Condition) -> Unit, onRemove:
                         RatingField(c.maxRating, Modifier.weight(1f)) { onChange(c.copy(maxRating = it)) }
                     }
                     OutlinedTextField(
-                        c.category, { onChange(c.copy(category = it.trim())) }, label = { Text("Тип номера (маска)") }, singleLine = true,
+                        c.category, { onChange(c.copy(category = it)) }, label = { Text("Тип номера (маска)") }, singleLine = true,
                         isError = !Mask(c.category).isValid, modifier = Modifier.fillMaxWidth(),
                         supportingText = { Text("Например: *мошен*  ·  *коллект*  ·  пусто — любой тип") },
                     )
