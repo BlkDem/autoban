@@ -88,6 +88,15 @@ class CallLabelTest {
         assertFalse(CallLabel.isName(null))
     }
 
+    @Test fun maskForRule() {
+        assertEquals("*Ростелеком*", CallLabel.maskFor("Ростелеком: связь"))
+        assertEquals("*ПАО БАНК УРАЛСИБ*", CallLabel.maskFor(" ПАО БАНК УРАЛСИБ "))
+        assertNull(CallLabel.maskFor("Звонок без маркировки"))
+        assertNull(CallLabel.maskFor("0765704732"))
+        assertNull(CallLabel.maskFor(null))
+        assertTrue(m(Condition.Marking(mask = CallLabel.maskFor("ПАО БАНК УРАЛСИБ")!!), "ПАО БАНК УРАЛСИБ"))
+    }
+
     @Test fun nameFromNotificationTitle() {
         assertEquals("Агент Ростелеком ИТ Линк Солюшнс", CallLabel.nameFromTitle(" Агент Ростелеком ИТ Линк Солюшнс "))
         assertNull(CallLabel.nameFromTitle("+7 958 500-59-47"))

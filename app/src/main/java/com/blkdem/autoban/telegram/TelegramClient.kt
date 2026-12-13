@@ -36,7 +36,8 @@ class TelegramClient(
 
     data class Chat(val id: Long, val title: String)
 
-    data class Button(val text: String, val data: String)
+    /** [newRow] — начать с этой кнопки новый ряд. */
+    data class Button(val text: String, val data: String, val newRow: Boolean = false)
 
     data class Update(val id: Long, val chatId: Long?, val text: String?, val callbackId: String?, val callbackData: String?)
 
@@ -115,11 +116,13 @@ class TelegramClient(
             if (buttons.isNotEmpty()) put("reply_markup", keyboard(buttons))
         }
 
-        /** Кнопки в один ряд. Пустой список — убрать кнопки. */
+        /** Кнопки рядами (новый ряд — с кнопки [Button.newRow]). Пустой список — убрать кнопки. */
         fun keyboard(buttons: List<Button>): JsonObject = buildJsonObject {
-            put("inline_keyboard", JsonArray(if (buttons.isEmpty()) emptyList() else listOf(JsonArray(buttons.map { b ->
-                buildJsonObject { put("text", b.text); put("callback_data", b.data) }
-            }))))
+            val rows = ArrayList<MutableList<Button>>()
+            for (b in buttons) if (rows.isEmpty() || b.newRow) rows += mutableListOf(b) else rows.last() += b
+            put("inline_keyboard", JsonArray(rows.map { row ->
+                JsonArray(row.map { b -> buildJsonObject { put("text", b.text); put("callback_data", b.data) } })
+            }))
         }
     }
 

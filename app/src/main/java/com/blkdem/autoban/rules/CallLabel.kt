@@ -41,6 +41,16 @@ object CallLabel {
         return letters(t) >= 2 && "//" !in t
     }
 
+    /**
+     * Маска для правила «Маркировка оператора» по подписи звонка: по организации, если есть категория
+     * («Ростелеком: связь» → `*Ростелеком*`), иначе по всему названию (`*ПАО БАНК УРАЛСИБ*`).
+     * null — подписи нет (номер, «Звонок без маркировки»).
+     */
+    fun maskFor(label: String?): String? {
+        if (!isName(label) || isUnmarked(label)) return null
+        return "*" + (parse(label)?.organization ?: label!!.trim()) + "*"
+    }
+
     /** Строки уведомления о звонке, которые не имя звонящего. */
     private val NOT_NAMES = listOf("вызов", "звонок", "звонит", "call", "телефон", "phone", "неизвестн", "unknown", "скрыт", "private")
 

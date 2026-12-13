@@ -67,16 +67,14 @@ fun EventActions(e: CallEvent, repo: Repository, onCreateRule: (Rule) -> Unit) {
  * остальные правила по умолчанию действуют на любой SIM. Создаётся в dry-run.
  */
 fun ruleFromEvent(e: CallEvent): Rule {
-    val marking = CallLabel.parse(e.callerName)
+    val marking = CallLabel.maskFor(e.callerName)
     val conditions = buildList {
         when {
             e.number == null -> {
                 e.simSlot?.let { add(Condition.SimSlot(it)) }
                 add(Condition.NumberHidden)
             }
-            marking != null -> add(Condition.Marking(mask = "*${marking.organization}*"))
-            CallLabel.isName(e.callerName) && !CallLabel.isUnmarked(e.callerName) ->
-                add(Condition.Marking(mask = "*${e.callerName!!.trim()}*"))
+            marking != null -> add(Condition.Marking(mask = marking))
             CallLabel.isName(e.callerName) -> add(Condition.CallerName("*${e.callerName!!.trim()}*"))
             else -> add(Condition.NumberMask(e.number))
         }

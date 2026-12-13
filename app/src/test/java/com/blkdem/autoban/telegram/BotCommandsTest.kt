@@ -1,5 +1,9 @@
 package com.blkdem.autoban.telegram
 
+import com.blkdem.autoban.data.CallEvent
+import com.blkdem.autoban.rules.Action
+import com.blkdem.autoban.rules.CallInfo
+import com.blkdem.autoban.rules.Decision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,6 +27,32 @@ class BotCommandsTest {
         assertTrue(BotCommand.parse("/who") is BotCommand.Unknown)
         assertTrue(BotCommand.parse("/foo") is BotCommand.Unknown)
         assertNull(BotCommand.parse("привет"))
+        assertEquals(BotCommand.BanMask("*уралсиб*"), BotCommand.parse("/banmark уралсиб"))
+        assertEquals(BotCommand.BanMask("*:*реклам*"), BotCommand.parse("/banmark *:*реклам*"))
+        assertEquals(BotCommand.BanMask("*пао банк уралсиб*"), BotCommand.parse("/banmark пао банк уралсиб"))
+        assertTrue(BotCommand.parse("/banmark") is BotCommand.Unknown)
+    }
+
+    @Test fun banByLabelButtons() {
+        assertEquals(BotCommand.BanLabel(321), BotCommand.fromCallback("bmark:321"))
+        assertEquals(BotCommand.DropRule(7), BotCommand.fromCallback("unrule:7"))
+        assertNull(BotCommand.fromCallback("bmark:x"))
+
+        fun ev(name: String?, source: Decision.Source = Decision.Source.DEFAULT, action: Action = Action.ALLOW) = CallEvent(
+            id = 321, timestamp = 0, rawNumber = "+79649523709", number = "+79649523709",
+            presentation = CallInfo.Presentation.PRESENTED, callerName = name, simSlot = 1, simLabel = null,
+            action = action, source = source, ruleId = null, ruleName = null, dryRun = null, wouldAction = action,
+        )
+        val b = BotPoller.buttonsFor(ev("ПАО БАНК УРАЛСИБ"))
+        assertEquals(TelegramClient.Button("🏷 Бан по маркировке", "bmark:321", newRow = true), b.last())
+        assertEquals(TelegramClient.Button("🏷 Бан по маркировке", "bmark:321", newRow = true), BotPoller.liveButtons(ev("Ростелеком: связь")).last())
+        // Без подписи, с номером вместо имени, «без маркировки» или уже сброшен правилом — кнопки нет.
+        for (e in listOf(ev(null), ev("0765704732"), ev("Звонок без маркировки"), ev("ПАО БАНК УРАЛСИБ", Decision.Source.RULE, Action.BAN))) {
+            assertTrue(e.callerName.toString(), BotPoller.buttonsFor(e).none { it.data.startsWith("bmark:") })
+        }
+        // Вторым рядом.
+        val kb = TelegramClient.keyboard(b).toString()
+        assertTrue(kb, kb.contains("""}],[{"text":"🏷 Бан по маркировке","callback_data":"bmark:321"}]]"""))
     }
 
     @Test fun messageBodyWithButtons() {

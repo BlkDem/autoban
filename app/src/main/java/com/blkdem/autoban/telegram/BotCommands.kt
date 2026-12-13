@@ -15,6 +15,12 @@ sealed interface BotCommand {
     data class Who(val number: String) : BotCommand
     /** Сбросить звонящий сейчас звонок (кнопка под сообщением о входящем). null — скрытый номер. */
     data class Hang(val number: String?) : BotCommand
+    /** Бан по маркировке звонка из журнала (кнопка): правило по подписи + номер в бан. */
+    data class BanLabel(val eventId: Long) : BotCommand
+    /** `/banmark *уралсиб*` — правило «Маркировка оператора» по маске: сброс и бан. */
+    data class BanMask(val mask: String) : BotCommand
+    /** Отменить правило, созданное кнопкой «Бан по маркировке». */
+    data class DropRule(val ruleId: Long) : BotCommand
     data class Unknown(val text: String) : BotCommand
 
     companion object {
@@ -31,9 +37,16 @@ sealed interface BotCommand {
                 "/ban" -> pattern(arg)?.let(::Ban) ?: Unknown(t)
                 "/unban" -> pattern(arg)?.let(::Unban) ?: Unknown(t)
                 "/white" -> pattern(arg)?.let(::White) ?: Unknown(t)
+                "/banmark" -> markMask(arg)?.let(::BanMask) ?: Unknown(t)
                 "/who" -> PhoneNumbers.normalize(arg)?.takeIf { it.startsWith("+") }?.let(::Who) ?: Unknown(t)
                 else -> Unknown(t)
             }
+        }
+
+        /** `уралсиб` → `*уралсиб*`; маску со `*`, `?` или `re:` оставляем как есть. */
+        fun markMask(arg: String): String? {
+            val a = arg.trim().takeIf { it.isNotEmpty() } ?: return null
+            return if ('*' in a || '?' in a || a.startsWith("re:")) a else "*$a*"
         }
 
         /** Номер или маска в едином виде списков (см. [com.blkdem.autoban.rules.ListImport.canonical]). */
@@ -43,6 +56,8 @@ sealed interface BotCommand {
         fun fromCallback(data: String): BotCommand? {
             val (op, num) = data.split(':', limit = 2).takeIf { it.size == 2 } ?: return null
             if (op == "hang") return Hang(PhoneNumbers.normalize(num.takeIf { it != "-" }))
+            if (op == "bmark") return num.toLongOrNull()?.let(::BanLabel)
+            if (op == "unrule") return num.toLongOrNull()?.let(::DropRule)
             val n = PhoneNumbers.normalize(num) ?: return null
             return when (op) {
                 "ban" -> Ban(n)
@@ -59,7 +74,8 @@ sealed interface BotCommand {
             "/ban &lt;номер или маска&gt; — в бан-лист\n" +
             "/unban &lt;номер&gt; — убрать из бан-листа\n" +
             "/white &lt;номер&gt; — в белый список\n" +
-            "/who &lt;номер&gt; — пробить номер по отзывам\n\n" +
+            "/who &lt;номер&gt; — пробить номер по отзывам\n" +
+            "/banmark &lt;маска&gt; — сбрасывать и банить звонки с такой подписью оператора: <code>/banmark уралсиб</code>\n\n" +
             "Кнопки под сообщениями о звонках делают то же самое."
     }
 }
