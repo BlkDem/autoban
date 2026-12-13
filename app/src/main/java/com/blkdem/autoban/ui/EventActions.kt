@@ -75,7 +75,9 @@ fun ruleFromEvent(e: CallEvent): Rule {
                 add(Condition.NumberHidden)
             }
             marking != null -> add(Condition.Marking(mask = "*${marking.organization}*"))
-            !e.callerName.isNullOrBlank() -> add(Condition.CallerName("*${e.callerName.trim()}*"))
+            CallLabel.isName(e.callerName) && !CallLabel.isUnmarked(e.callerName) ->
+                add(Condition.Marking(mask = "*${e.callerName!!.trim()}*"))
+            CallLabel.isName(e.callerName) -> add(Condition.CallerName("*${e.callerName!!.trim()}*"))
             else -> add(Condition.NumberMask(e.number))
         }
     }

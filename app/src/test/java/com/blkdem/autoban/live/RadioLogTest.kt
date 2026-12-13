@@ -26,6 +26,10 @@ class RadioLogTest {
         assertEquals("Звонок без маркировки", RadioLog.parse(sequenceOf(line("Звонок без маркировки"))))
     }
 
+    @Test fun nameWithoutCategory() {
+        assertEquals("ПАО БАНК УРАЛСИБ", RadioLog.parse(sequenceOf(line("ПАО БАНК УРАЛСИБ"))))
+    }
+
     @Test fun notALabel() {
         assertNull(RadioLog.parse(sequenceOf(line("null"), line(""), line("+79123456789"), "random line")))
     }

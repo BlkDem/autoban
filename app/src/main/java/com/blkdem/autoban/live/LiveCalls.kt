@@ -76,7 +76,7 @@ class LiveCalls(private val app: AutobanApp) {
     fun start(e: CallEvent, info: CallInfo, lookupPending: Boolean, contact: Boolean = false): Boolean {
         val s = Session(e.id, info, System.currentTimeMillis(), lookupPending, contact, fast = contact || app.telegramSettings.snapshot().callerId)
         // Подпись могла прийти уже в фильтр (из системного лога).
-        s.label = info.callerName?.takeIf(CallLabel::isOperatorLabel)
+        s.label = info.callerName?.takeIf(CallLabel::isName)
         current?.let { it.ended = true }
         current = s
         update(s) { it.copy(outcome = CallEvent.Outcome.RINGING) }
@@ -133,9 +133,10 @@ class LiveCalls(private val app: AutobanApp) {
     }
 
     /** Тексты уведомления звонилки (см. [DialerNotificationListener]). */
-    fun onNotificationTexts(texts: List<String?>) {
+    fun onNotificationTexts(texts: List<String?>, title: String? = null) {
         val s = current?.takeIf { !it.ended && !it.contact } ?: return
-        val label = CallLabel.fromTexts(texts) ?: return
+        // Маркировку узнаём по двоеточию в любой строке; голое имя от сети (Honor) — только из заголовка.
+        val label = CallLabel.fromTexts(texts) ?: CallLabel.nameFromTitle(title) ?: return
         if (label == s.label) return
         pool.execute { applyLabel(s, label, CallInfo.LabelSource.NOTIFICATION) }
     }

@@ -34,7 +34,8 @@ class DialerNotificationListener : NotificationListenerService() {
             addAll(viewTexts(n))
         }.filterNotNull().filter { it.isNotBlank() }.distinct()
         Log.i(TAG, "dialer notification ${sbn.packageName} category=${n.category}: $texts")
-        live.onNotificationTexts(texts)
+        // Заголовок — имя звонящего (у Honor — имя от сети, даже без «Организация: категория»).
+        live.onNotificationTexts(texts, title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString())
     }
 
     /** Звонилка Samsung рисует уведомление своей разметкой: имя и подпись могут быть только в ней. */
@@ -59,6 +60,7 @@ class DialerNotificationListener : NotificationListenerService() {
         private val DIALERS = setOf(
             "com.samsung.android.incallui", "com.samsung.android.dialer",
             "com.google.android.dialer", "com.android.dialer", "com.android.incallui",
+            "com.hihonor.contacts", "com.hihonor.incallui", "com.huawei.contacts", "com.huawei.incallui",
         )
 
         private val KEYS = listOf(

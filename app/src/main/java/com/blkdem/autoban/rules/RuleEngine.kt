@@ -88,10 +88,13 @@ class RuleEngine {
             ctx.recentCalls(n, call.timestamp - c.minutes * 60_000L) + 1 >= c.count
         } ?: false
         is Condition.Reputation -> reputation(c, call.report)
-        is Condition.Marking -> CallLabel.parse(call.callerName)?.let { m ->
-            (c.mask.isBlank() || Mask(c.mask).matches(call.callerName)) &&
-                (c.organization.isBlank() || Mask(c.organization).matches(m.organization)) &&
-                (c.category.isBlank() || Mask(c.category).matches(m.category))
+        // Подпись — любое имя от сети: «Организация: категория» или просто название («ПАО БАНК УРАЛСИБ»).
+        is Condition.Marking -> call.callerName?.takeIf { CallLabel.isName(it) && !CallLabel.isUnmarked(it) }?.let { name ->
+            (c.mask.isBlank() || Mask(c.mask).matches(name)) &&
+                (c.organization.isBlank() && c.category.isBlank() || CallLabel.parse(name)?.let { m ->
+                    (c.organization.isBlank() || Mask(c.organization).matches(m.organization)) &&
+                        (c.category.isBlank() || Mask(c.category).matches(m.category))
+                } == true)
         } ?: false
         Condition.Unmarked -> CallLabel.isUnmarked(call.callerName)
     }

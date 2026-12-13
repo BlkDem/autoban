@@ -11,8 +11,8 @@ import com.blkdem.autoban.rules.CallLabel
 import com.blkdem.autoban.rules.PhoneNumbers
 
 /**
- * Подпись оператора из журнала вызовов. Звонилка Samsung сохраняет маркировку («Ростелеком: связь»)
- * вместе со звонком; колонка у разных прошивок своя, поэтому смотрим все текстовые поля записи.
+ * Подпись оператора из журнала вызовов. Звонилка сохраняет имя от сети («Ростелеком: связь», «ПАО БАНК УРАЛСИБ»)
+ * вместе со звонком; колонка у разных прошивок своя, поэтому смотрим и все текстовые поля записи.
  */
 object CallLogReader {
     private const val TAG = "Autoban"
@@ -52,8 +52,11 @@ object CallLogReader {
                 val v = c.getString(i)?.trim()?.takeIf { it.isNotEmpty() && "//" !in it } ?: continue
                 texts[c.getColumnName(i)] = v
             }
+            // Имя от сети: у Samsung — `cnap_name`, у Honor — `name` с пометкой `data1=CNAP`
+            // (у контактов там же имя контакта, но с `data1=NORMAL`).
+            val cnap = texts["cnap_name"] ?: texts[CallLog.Calls.CACHED_NAME]?.takeIf { texts["data1"] == "CNAP" }
             val ordered = PREFERRED.mapNotNull { texts[it] } + texts.values
-            val label = CallLabel.fromTexts(ordered)
+            val label = cnap?.takeIf(CallLabel::isName) ?: CallLabel.fromTexts(ordered)
             // Имена колонок с текстом — чтобы на новой прошивке понять, где лежит подпись.
             Log.i(TAG, "call log entry: text columns ${texts.keys} -> label=${label != null}")
             return label
