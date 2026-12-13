@@ -22,9 +22,14 @@ class DialerNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName !in DIALERS) return
         val live = AutobanApp.from(this).live
         if (!live.isActive()) return
+        val dialer = sbn.packageName in DIALERS
+        // Пока звонит — записываем все уведомления: так видно, где звонилка прошивки держит имя.
+        if (!dialer) {
+            if (sbn.packageName != packageName) NotificationTrace.write(this, sbn, emptyList())
+            return
+        }
         val n = sbn.notification
         val ex = n.extras
         val texts = buildList {
@@ -34,6 +39,7 @@ class DialerNotificationListener : NotificationListenerService() {
             addAll(viewTexts(n))
         }.filterNotNull().filter { it.isNotBlank() }.distinct()
         Log.i(TAG, "dialer notification ${sbn.packageName} category=${n.category}: $texts")
+        NotificationTrace.write(this, sbn, texts)
         // Заголовок — имя звонящего (у Honor — имя от сети, даже без «Организация: категория»).
         live.onNotificationTexts(texts, title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString())
     }

@@ -207,7 +207,10 @@ class LiveCalls(private val app: AutobanApp) {
 
         // Звонилка пишет подпись в журнал вызовов при отбое — даём ей записать и забираем.
         Thread.sleep(1_500)
-        if (s.label == null && !s.contact) CallLogReader.label(app, s.info.number, s.started)?.let { applyLabel(s, it, CallInfo.LabelSource.CALL_LOG) }
+        // Журнал вызовов — самый надёжный источник: если по уведомлению подпись угадана неверно, исправляем.
+        if (!s.contact) CallLogReader.label(app, s.info.number, s.started)
+            ?.takeIf { it != s.label && (s.label == null || CallLabel.isName(it)) }
+            ?.let { applyLabel(s, it, CallInfo.LabelSource.CALL_LOG) }
         if (!s.tgDone) sendTelegram(s) else refreshTelegram(s)
         // Кнопки под сообщением можно нажать и позже — бот опросится через пару минут.
         if (telegramOn()) BotPoller.pollSoon(app, delaySeconds = 120)
