@@ -24,7 +24,9 @@ class RuleFromEventTest {
     }
 
     @Test fun byName() {
-        assertEquals(listOf(Condition.CallerName("*Ростелеком*")), ruleFromEvent(ev("+79123456789", "Ростелеком", 2)).conditions)
+        assertEquals(listOf(Condition.Marking(mask = "*ПАО БАНК УРАЛСИБ*")), ruleFromEvent(ev("+79649523709", "ПАО БАНК УРАЛСИБ", 2)).conditions)
+        // Номер в поле имени — правило по номеру.
+        assertEquals(listOf(Condition.NumberMask("0765704732")), ruleFromEvent(ev("0765704732", "0765704732", 1)).conditions)
         // Маркировка: правило по организации, на любой SIM.
         assertEquals(
             listOf(Condition.Marking(mask = "*Ростелеком*")),

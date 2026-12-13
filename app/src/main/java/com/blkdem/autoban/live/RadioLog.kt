@@ -47,7 +47,7 @@ object RadioLog {
             val i = line.indexOf(MARK)
             if (i < 0) continue
             val name = line.substring(i + MARK.length).substringBeforeLast(", present :").trim()
-            if (name.isNotEmpty() && name != "null" && CallLabel.isOperatorLabel(name)) found = name
+            if (name != "null" && CallLabel.isName(name)) found = name
         }
         return found
     }

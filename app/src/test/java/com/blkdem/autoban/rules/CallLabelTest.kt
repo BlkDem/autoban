@@ -53,7 +53,9 @@ class CallLabelTest {
 
     @Test fun markingCondition() {
         assertTrue(m(Condition.Marking(), "Ростелеком: связь"))
-        assertFalse(m(Condition.Marking(), "Ростелеком"))
+        assertTrue(m(Condition.Marking(), "Ростелеком")) // имя от сети без категории — тоже подпись
+        assertFalse(m(Condition.Marking(), "Звонок без маркировки"))
+        assertFalse(m(Condition.Marking(), "0765704732")) // номер в поле имени
         assertFalse(m(Condition.Marking(), null))
         assertTrue(m(Condition.Marking(organization = "*ростелеком*"), "PAO Rostelekom: svyaz"))
         assertTrue(m(Condition.Marking(category = "*связ*"), "Ростелеком: связь"))
@@ -70,8 +72,38 @@ class CallLabelTest {
         assertTrue(m(Condition.Marking(mask = "*:*ит*"), label))
         assertFalse(m(Condition.Marking(mask = "*ростелеком*"), label))
         assertTrue(m(Condition.Marking(mask = "*ростелеком*"), "PAO Rostelekom: svyaz"))
-        // Не маркировка (нет «организация: категория») — условие не выполняется даже по маске.
-        assertFalse(m(Condition.Marking(mask = "*умный*"), "Умный город"))
+        // Подпись без категории (Билайн на Honor) — маска её ловит.
+        assertTrue(m(Condition.Marking(mask = "*умный*"), "Умный город"))
+        assertTrue(m(Condition.Marking(mask = "*уралсиб*"), "ПАО БАНК УРАЛСИБ"))
+        assertTrue(m(Condition.Marking(mask = "*ростелеком*"), "Агент Ростелеком ИТ Линк Солюшнс"))
+        assertFalse(m(Condition.Marking(mask = "*:*банк*"), "ПАО БАНК УРАЛСИБ")) // категории нет
+    }
+
+    @Test fun networkNames() {
+        assertTrue(CallLabel.isName("ПАО БАНК УРАЛСИБ"))
+        assertTrue(CallLabel.isName("Ростелеком: связь"))
+        assertFalse(CallLabel.isName("0765704732"))
+        assertFalse(CallLabel.isName("+7 958 500-59-47"))
+        assertFalse(CallLabel.isName(" "))
+        assertFalse(CallLabel.isName(null))
+    }
+
+    @Test fun maskForRule() {
+        assertEquals("*Ростелеком*", CallLabel.maskFor("Ростелеком: связь"))
+        assertEquals("*ПАО БАНК УРАЛСИБ*", CallLabel.maskFor(" ПАО БАНК УРАЛСИБ "))
+        assertNull(CallLabel.maskFor("Звонок без маркировки"))
+        assertNull(CallLabel.maskFor("0765704732"))
+        assertNull(CallLabel.maskFor(null))
+        assertTrue(m(Condition.Marking(mask = CallLabel.maskFor("ПАО БАНК УРАЛСИБ")!!), "ПАО БАНК УРАЛСИБ"))
+    }
+
+    @Test fun nameFromNotificationTitle() {
+        assertEquals("Агент Ростелеком ИТ Линк Солюшнс", CallLabel.nameFromTitle(" Агент Ростелеком ИТ Линк Солюшнс "))
+        assertNull(CallLabel.nameFromTitle("+7 958 500-59-47"))
+        assertNull(CallLabel.nameFromTitle("Входящий вызов"))
+        assertNull(CallLabel.nameFromTitle("Incoming call"))
+        assertNull(CallLabel.nameFromTitle("Неизвестный номер"))
+        assertNull(CallLabel.nameFromTitle(null))
     }
 
     @Test fun legacyMarkingMergesIntoOneMask() {

@@ -13,8 +13,8 @@ android {
         applicationId = "com.blkdem.autoban"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10500
-        versionName = "1.5.0"
+        versionCode = 10501
+        versionName = "1.5.1"
     }
 
     // Release key lives outside the repo; keystore.properties is git-ignored.

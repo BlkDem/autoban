@@ -32,6 +32,39 @@ object CallLabel {
     fun isOperatorLabel(text: String?): Boolean = parse(text) != null || isUnmarked(text)
 
     /**
+     * Имя звонящего от сети (CNAP): маркировка «Организация: категория» или просто название —
+     * Билайн присылает и такое («ПАО БАНК УРАЛСИБ», «Агент Ростелеком ИТ Линк Солюшнс»).
+     * Номер вместо имени (вьетнамские сети шлют номер в поле имени) — не имя.
+     */
+    fun isName(text: String?): Boolean {
+        val t = text?.trim() ?: return false
+        return letters(t) >= 2 && "//" !in t
+    }
+
+    /**
+     * Маска для правила «Маркировка оператора» по подписи звонка: по организации, если есть категория
+     * («Ростелеком: связь» → `*Ростелеком*`), иначе по всему названию (`*ПАО БАНК УРАЛСИБ*`).
+     * null — подписи нет (номер, «Звонок без маркировки»).
+     */
+    fun maskFor(label: String?): String? {
+        if (!isName(label) || isUnmarked(label)) return null
+        return "*" + (parse(label)?.organization ?: label!!.trim()) + "*"
+    }
+
+    /** Строки уведомления о звонке, которые не имя звонящего. */
+    private val NOT_NAMES = listOf("вызов", "звонок", "звонит", "call", "телефон", "phone", "неизвестн", "unknown", "скрыт", "private")
+
+    /**
+     * Заголовок уведомления о входящем: звонилка пишет туда имя звонящего (у Honor — имя от сети).
+     * null — там номер или служебная строка («Входящий вызов»).
+     */
+    fun nameFromTitle(title: String?): String? {
+        val t = title?.trim()?.takeIf(::isName) ?: return null
+        val folded = Mask.fold(t)
+        return t.takeIf { NOT_NAMES.none { it in folded } }
+    }
+
+    /**
      * Найти подпись оператора среди текстов уведомления звонилки о входящем.
      * Берём только то, что похоже на маркировку: прочие строки (номер, «Входящий вызов», регион) пропускаем.
      */

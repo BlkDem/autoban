@@ -15,9 +15,13 @@ import com.blkdem.autoban.AutobanApp
 import com.blkdem.autoban.data.CallEvent
 import com.blkdem.autoban.data.Repository
 import com.blkdem.autoban.rules.Action
+import com.blkdem.autoban.rules.CallLabel
+import com.blkdem.autoban.rules.Condition
 import com.blkdem.autoban.rules.Decision
 import com.blkdem.autoban.rules.ListType
 import com.blkdem.autoban.rules.PhoneNumbers
+import com.blkdem.autoban.rules.Rule
+import com.blkdem.autoban.rules.RuleMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -54,23 +58,38 @@ object BotPoller {
 
     /** Кнопки под сообщением о звонке, который звонит прямо сейчас: сбросить, бан + сброс, белый список. */
     fun liveButtons(e: CallEvent): List<TelegramClient.Button> {
-        val n = e.number ?: return listOf(TelegramClient.Button("⛔ Сбросить", "hang:-"))
-        return listOf(
+        val n = e.number ?: return listOfNotNull(TelegramClient.Button("⛔ Сбросить", "hang:-"), labelButton(e))
+        return listOfNotNull(
             TelegramClient.Button("⛔ Сбросить", "hang:$n"),
             TelegramClient.Button("🚫 Бан", "ban:$n"),
             TelegramClient.Button("✅ Белый", "white:$n"),
+            labelButton(e),
         )
     }
 
     /** Кнопки под сообщением о звонке. */
     fun buttonsFor(e: CallEvent): List<TelegramClient.Button> {
-        val n = e.number ?: return emptyList()
+        val n = e.number ?: return listOfNotNull(labelButton(e))
         val banned = e.action == Action.BAN || e.source == Decision.Source.BLOCKLIST
-        return listOf(
+        return listOfNotNull(
             if (banned) TelegramClient.Button("🔓 Разбанить", "unban:$n") else TelegramClient.Button("🚫 В бан", "ban:$n"),
             TelegramClient.Button("✅ В белый список", "white:$n"),
+            labelButton(e),
         )
     }
+
+    /**
+     * «Бан по маркировке» — отдельным рядом, если у звонка есть подпись оператора
+     * и её ещё не поймало правило (тогда звонок уже сброшен по ней).
+     */
+    fun labelButton(e: CallEvent): TelegramClient.Button? {
+        if (e.id == 0L || CallLabel.maskFor(e.callerName) == null) return null
+        if (e.source == Decision.Source.RULE && e.action != Action.ALLOW) return null
+        return TelegramClient.Button("🏷 Бан по маркировке", "bmark:${e.id}", newRow = true)
+    }
+
+    /** Ответ бота: текст и кнопки под ним. */
+    data class Reply(val text: String, val buttons: List<TelegramClient.Button> = emptyList())
 
     /** getUpdates с одним offset из двух мест сразу (опрос по расписанию и во время звонка) даёт 409 — по очереди. */
     private val pollLock = Any()
@@ -93,17 +112,50 @@ object BotPoller {
                 else -> null
             } ?: continue
             val reply = when (cmd) {
-                is BotCommand.Who -> TelegramFormat.who(cmd.number, app.processor.report(cmd.number))
+                is BotCommand.Who -> Reply(TelegramFormat.who(cmd.number, app.processor.report(cmd.number)))
                 // Кнопки под входящим: сначала — звонок, который звонит прямо сейчас.
-                is BotCommand.Hang, is BotCommand.Ban -> app.live.onBotCommand(cmd) ?: execute(app.repository, cmd)
-                else -> execute(app.repository, cmd)
+                is BotCommand.Hang, is BotCommand.Ban -> Reply(app.live.onBotCommand(cmd) ?: execute(app.repository, cmd))
+                is BotCommand.BanLabel -> banLabel(app, cmd.eventId)
+                is BotCommand.BanMask -> markingRule(app.repository, cmd.mask, cmd.mask.trim('*'))
+                else -> Reply(execute(app.repository, cmd))
             }
             if (u.callbackId != null) {
-                runCatching { client.answerCallback(u.callbackId, reply.replace(Regex("<[^>]+>"), "").take(190)) }
+                runCatching { client.answerCallback(u.callbackId, reply.text.replace(Regex("<[^>]+>"), "").take(190)) }
             }
-            client.sendMessage(s.chatId, reply, silent = true)
+            client.sendMessage(s.chatId, reply.text, silent = true, buttons = reply.buttons)
         }
         true
+    }
+
+    /** Кнопка «Бан по маркировке»: правило по подписи звонка, номер — в бан; звонит сейчас — сбрасываем. */
+    private fun banLabel(app: AutobanApp, eventId: Long): Reply {
+        val repo = app.repository
+        val e = repo.event(eventId) ?: return Reply("Звонок не найден в журнале.")
+        val mask = CallLabel.maskFor(e.callerName) ?: return Reply("У звонка нет подписи оператора — банить по ней нечего.")
+        val rule = markingRule(repo, mask, e.callerName!!.trim())
+        val n = e.number
+        val number = if (n != null) app.live.onBotCommand(BotCommand.Ban(n)) ?: execute(repo, BotCommand.Ban(n))
+        else app.live.onBotCommand(BotCommand.Hang(null))?.takeIf { it.startsWith("⛔") }
+        return rule.copy(text = listOfNotNull(rule.text, number).joinToString("\n"))
+    }
+
+    /**
+     * Действующее правило «Маркировка оператора» по [mask]: сброс и бан. Правило с той же маской
+     * уже есть (например, в dry-run) — включаем его, а не плодим второе.
+     */
+    fun markingRule(repo: Repository, mask: String, title: String): Reply {
+        val cond = listOf<Condition>(Condition.Marking(mask = mask))
+        val same = repo.rules().firstOrNull { it.conditions == cond }
+        val shown = "<code>" + TelegramFormat.escape(mask) + "</code>"
+        if (same != null && same.enabled && same.mode == RuleMode.ACTIVE && same.action == Action.BAN) {
+            return Reply("🏷 Правило «${TelegramFormat.escape(same.name)}» уже есть: подпись $shown — сброс и бан.")
+        }
+        val rule = (same ?: Rule(name = "Маркировка: $title"))
+            .copy(enabled = true, mode = RuleMode.ACTIVE, conditions = cond, action = Action.BAN)
+        val id = repo.saveRule(rule)
+        val text = "🏷 Правило «${TelegramFormat.escape(rule.name)}»: звонки с подписью $shown сбрасываются, номера — в бан-лист."
+        // Отменить можно только новое правило: старое пользователь заводил сам.
+        return Reply(text, if (same == null) listOf(TelegramClient.Button("↩️ Отменить правило", "unrule:$id")) else emptyList())
     }
 
     class PollWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
@@ -148,6 +200,12 @@ object BotPoller {
         }
         is BotCommand.Who -> TelegramFormat.who(cmd.number, null)
         is BotCommand.Hang -> "Звонок уже завершён."
+        is BotCommand.BanLabel -> "Звонок не найден в журнале."
+        is BotCommand.BanMask -> markingRule(repo, cmd.mask, cmd.mask.trim('*')).text
+        is BotCommand.DropRule -> repo.rule(cmd.ruleId)?.let { r ->
+            repo.deleteRule(r.id)
+            "↩️ Правило «${TelegramFormat.escape(r.name)}» удалено. Номера, попавшие в бан-лист, там остались."
+        } ?: "Правила уже нет."
         is BotCommand.Unknown -> "Не понял: ${TelegramFormat.escape(cmd.text)}\n\n" + BotCommand.HELP
     }
 
